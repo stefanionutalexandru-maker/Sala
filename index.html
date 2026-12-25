@@ -10,13 +10,23 @@
     body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #111; color: #eee; }
     select, input, button { font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid #444; box-sizing: border-box; }
     select, input { width: 100%; margin: 4px 0 12px; background: #222; color: #eee; }
-    button { background: #2f7cf6; color: white; border: none; width: 100%; }
+    button { background: #f34312; color: white; border: none; width: 100%; }
     .card { background: #1c1c1c; border-radius: 12px; padding: 12px; margin-top: 12px; }
     .rand { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
     .sterge { width: auto; background: #444; padding: 4px 10px; margin-left: 6px; }
     nav { display: flex; gap: 8px; margin-bottom: 16px; }
     nav button { background: #333; }
     nav button.activ { background: #2f7cf6; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; margin: 4px 0 12px; }
+    summary { font-weight: bold; cursor: pointer; padding: 4px 0; }
+    input[type=checkbox] { width: auto; margin-right: 6px; }
+    .butoane { display: flex; gap: 6px; margin: 6px 0; }
+    #timp { font-size: 40px; text-align: center; margin: 4px 0; }
+    .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .calendar button { padding: 8px 0; background: #2a2a2a; }
+    .calendar button.antrenat { background: #22a55a; font-weight: bold; }
+    .nota { color: #f2c94c; white-space: pre-wrap; }
+    svg { width: 100%; height: auto; }
   </style>
 </head>
 <body>
@@ -25,19 +35,75 @@
 
   <nav>
     <button type="button" id="tab-sala" class="activ">Sală</button>
+    <button type="button" id="tab-jurnal">Jurnal</button>
     <button type="button" id="tab-mancare">Mâncare</button>
   </nav>
 
   <section id="sala">
+  <details class="card">
+    <summary>Șabloane</summary>
+    <button type="button" id="salveaza-sablon">Salvează ziua aleasă ca șablon</button>
+    <div id="lista-sabloane"></div>
+  </details>
+  <div id="plan"></div>
+
+  <div class="card">
+    <div id="timp">1:30</div>
+    <div class="butoane">
+      <button type="button" data-pauza="60">1:00</button>
+      <button type="button" data-pauza="90">1:30</button>
+      <button type="button" data-pauza="120">2:00</button>
+      <button type="button" data-pauza="180">3:00</button>
+      <button type="button" id="stop">Stop</button>
+    </div>
+    <label><input type="checkbox" id="pauza-auto" checked>Pornește pauza după fiecare serie</label>
+  </div>
+
   <form id="formular">
     <label>Data <input type="date" id="data" required></label>
-    <label>Exercițiu <input type="text" id="exercitiu" placeholder="ex: Împins la piept" required></label>
+    <label>Grupă musculară <select id="grupa"></select></label>
+    <label>Alege din listă <select id="presetat"></select></label>
+    <label>Exercițiu (poți scrie și altul) <input type="text" id="exercitiu" placeholder="ex: Împins la piept" list="exercitii" autocomplete="off" required><datalist id="exercitii"></datalist></label>
+    <p id="data-trecuta"></p>
     <label>Greutate (kg) <input type="number" id="kg" min="0" step="0.5" required></label>
     <label>Repetări <input type="number" id="repetari" min="1" step="1" required></label>
     <button type="submit">Adaugă seria</button>
   </form>
 
   <div id="istoric"></div>
+  </section>
+
+  <section id="jurnal" hidden>
+    <div class="card">
+      <div class="rand">
+        <button type="button" class="sterge" id="luna-inapoi">‹</button>
+        <strong id="luna"></strong>
+        <button type="button" class="sterge" id="luna-inainte">›</button>
+      </div>
+      <div class="calendar" id="calendar"></div>
+      <p id="statistici"></p>
+    </div>
+
+    <div class="card">
+      <h2 id="titlu-zi"></h2>
+      <div id="rezumat"></div>
+    </div>
+
+    <label class="card" style="display:block">Notițe de la sală
+      <textarea id="nota" rows="4" placeholder="cum te-ai simțit, ce schimbi data viitoare"></textarea>
+    </label>
+
+    <label class="card" style="display:block">Greutatea ta în ziua aleasă (kg)
+      <input type="number" id="greutate-corp" min="0" step="0.1">
+      <span id="evolutie"></span>
+    </label>
+
+    <details class="card">
+      <summary>Recorduri și progres</summary>
+      <label>Exercițiu <select id="alege-exercitiu"></select></label>
+      <div id="recorduri"></div>
+      <div id="grafic"></div>
+    </details>
   </section>
 
   <section id="mancare" hidden>
@@ -78,6 +144,8 @@
 
     // 1. Citim seriile salvate (dacă nu există, pornim cu o listă goală)
     let serii = JSON.parse(localStorage.getItem(CHEIE) || "[]");
+    let note = JSON.parse(localStorage.getItem("note-sala") || "{}");
+    let sabloane = JSON.parse(localStorage.getItem("sabloane-sala") || "[]");
 
     // Punem data de azi în formular
     const azi = new Date();
@@ -101,7 +169,7 @@
       const istoric = document.getElementById("istoric");
       istoric.innerHTML = "";
 
-      const zile = [...new Set(serii.map(s => s.data))].sort().reverse();
+      const zile = [...new Set(serii.map(s => s.data))].filter(z => z === document.getElementById("data").value);
 
       for (const zi of zile) {
         const card = element("div", "");
@@ -130,8 +198,10 @@
             card.append(rand);
           });
         }
+        card.dataset.zi = zi;
         istoric.append(card);
       }
+      document.dispatchEvent(new Event("istoric-nou"));
     }
 
     // 4. Când apeși „Adaugă seria”
@@ -140,10 +210,11 @@
 
       const exercitiu = document.getElementById("exercitiu").value.trim();
       if (!exercitiu) return;
+      const existent = serii.find(s => s.exercitiu.toLowerCase() === exercitiu.toLowerCase());
 
       serii.push({
         data: document.getElementById("data").value,
-        exercitiu: exercitiu,
+        exercitiu: existent ? existent.exercitiu : exercitiu,
         kg: Number(document.getElementById("kg").value),
         repetari: Number(document.getElementById("repetari").value)
       });
@@ -152,6 +223,342 @@
       afiseaza();
     });
 
+    afiseaza();
+
+    // ===== Ajutoare pentru sală =====
+    const $ = (id) => document.getElementById(id);
+    const dataRo = (zi) => zi.split("-").reverse().join(".");
+
+    function butonNou(text, actiune) {
+      const b = element("button", text);
+      b.type = "button";
+      b.className = "sterge";
+      b.onclick = actiune;
+      return b;
+    }
+
+    // ===== Cronometru de pauză =====
+    let sfarsit = 0, ceas = null, sunet = null;
+    const format = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+
+    function opreste() {
+      clearInterval(ceas);
+      $("timp").textContent = "1:30";
+    }
+
+    let durata = 90; // ultima pauză aleasă
+
+    function pornestePauza(secunde) {
+      durata = secunde;
+      clearInterval(ceas);
+      // sunetul trebuie pregătit la o atingere, altfel telefonul îl blochează
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (Audio) { sunet = sunet || new Audio(); sunet.resume(); }
+      // ținem minte ora de final, ca să fie corect și dacă ieși din aplicație
+      sfarsit = Date.now() + secunde * 1000;
+      const tic = () => {
+        const ramas = Math.max(0, Math.round((sfarsit - Date.now()) / 1000));
+        $("timp").textContent = ramas ? format(ramas) : "Gata!";
+        if (!ramas) {
+          clearInterval(ceas);
+          if (sunet) {
+            const o = sunet.createOscillator();
+            o.connect(sunet.destination);
+            o.start();
+            o.stop(sunet.currentTime + 0.6);
+          }
+        }
+      };
+      tic();
+      ceas = setInterval(tic, 250);
+    }
+
+    document.querySelectorAll("[data-pauza]").forEach(b => b.onclick = () => pornestePauza(Number(b.dataset.pauza)));
+    $("stop").onclick = opreste;
+    $("formular").addEventListener("submit", () => {
+      if ($("pauza-auto").checked && $("exercitiu").value.trim()) pornestePauza(durata);
+    });
+
+    // ===== Notițe =====
+    const arataNota = () => $("nota").value = note[$("data").value] || "";
+
+    $("nota").addEventListener("input", () => {
+      const text = $("nota").value;
+      if (text.trim()) note[$("data").value] = text;
+      else delete note[$("data").value];
+      localStorage.setItem("note-sala", JSON.stringify(note));
+    });
+    
+    // ===== Data trecută =====
+    function arataDataTrecuta() {
+      const nume = $("exercitiu").value.trim().toLowerCase();
+      const vechi = serii.filter(s => s.exercitiu.toLowerCase() === nume && s.data < $("data").value);
+      const zi = vechi.map(s => s.data).sort().pop();
+      $("data-trecuta").textContent = zi
+        ? `Data trecută (${dataRo(zi)}): ` + vechi.filter(s => s.data === zi).map(s => `${s.kg} kg × ${s.repetari}`).join(", ")
+          + (note[zi] ? `. Notiță: ${note[zi]}` : "")
+        : "";
+    }
+    $("exercitiu").addEventListener("input", arataDataTrecuta);
+    $("data").addEventListener("change", () => { arataNota(); afiseaza(); });
+
+    // ===== Șabloane =====
+    let plan = null; // antrenamentul pornit dintr-un șablon
+
+    function salveazaSabloane() {
+      localStorage.setItem("sabloane-sala", JSON.stringify(sabloane));
+    }
+
+    function arataSabloane() {
+      const lista = $("lista-sabloane");
+      lista.innerHTML = "";
+      for (const sablon of sabloane) {
+        const rand = element("div", "");
+        rand.className = "rand";
+        const butoane = element("div", "");
+        butoane.append(
+          butonNou("Pornește", () => {
+            plan = { nume: sablon.nume, serii: sablon.serii.map(s => ({ ...s, facuta: false })) };
+            arataPlan();
+          }),
+          butonNou("Șterge", () => {
+            if (!confirm(`Ștergi șablonul „${sablon.nume}”?`)) return;
+            sabloane = sabloane.filter(x => x !== sablon);
+            salveazaSabloane();
+            arataSabloane();
+          })
+        );
+        rand.append(element("span", sablon.nume), butoane);
+        lista.append(rand);
+      }
+    }
+
+    function arataPlan() {
+      const zona = $("plan");
+      zona.innerHTML = "";
+      if (!plan) return;
+
+      const card = element("div", "");
+      card.className = "card";
+      card.append(element("h3", `În lucru: ${plan.nume}`));
+
+      for (const p of plan.serii) {
+        const rand = element("div", "");
+        rand.className = "rand";
+        const completeaza = () => {
+          $("exercitiu").value = p.exercitiu;
+          $("kg").value = p.kg;
+          $("repetari").value = p.repetari;
+          arataDataTrecuta();
+        };
+        const butoane = element("div", "");
+        butoane.append(
+          butonNou("Schimbă", () => { completeaza(); $("formular").scrollIntoView(); }),
+          butonNou(p.facuta ? "✓" : "Gata", () => {
+            if (p.facuta) return;
+            p.facuta = true;
+            completeaza();
+            $("formular").dispatchEvent(new Event("submit", { cancelable: true }));
+            arataPlan();
+          })
+        );
+        rand.append(element("span", `${p.exercitiu}: ${p.kg} kg × ${p.repetari}`), butoane);
+        card.append(rand);
+      }
+      card.append(butonNou("Închide șablonul", () => { plan = null; arataPlan(); }));
+      zona.append(card);
+    }
+
+    $("salveaza-sablon").onclick = () => {
+      const dinZi = serii.filter(s => s.data === $("data").value);
+      if (!dinZi.length) return alert("Ziua aleasă nu are nicio serie.");
+      const nume = (prompt("Numele șablonului (ex: Piept)") || "").trim();
+      if (!nume) return;
+      sabloane.push({ nume, serii: dinZi.map(({ exercitiu, kg, repetari }) => ({ exercitiu, kg, repetari })) });
+      salveazaSabloane();
+      arataSabloane();
+    };
+
+    // ===== Calendar =====
+    let luna = new Date(azi.getUTCFullYear(), azi.getUTCMonth(), 1);
+
+    function arataCalendar() {
+      const an = luna.getFullYear(), l = luna.getMonth();
+      $("luna").textContent = luna.toLocaleDateString("ro-RO", { month: "long", year: "numeric" });
+      const grila = $("calendar");
+      grila.innerHTML = "";
+      for (const z of ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"]) grila.append(element("small", z));
+
+      // spații goale până la prima zi a lunii (săptămâna începe luni)
+      for (let i = 0; i < (luna.getDay() + 6) % 7; i++) grila.append(element("span", ""));
+
+      const zile = new Date(an, l + 1, 0).getDate();
+      for (let d = 1; d <= zile; d++) {
+        const zi = `${an}-${String(l + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const b = element("button", d);
+        b.type = "button";
+        if (serii.some(s => s.data === zi)) b.className = "antrenat";
+        if (zi === $("data").value) b.style.outline = "2px solid white";
+        b.onclick = () => {
+          $("data").value = zi;
+          arataNota();
+          afiseaza();
+        };
+        grila.append(b);
+      }
+    }
+    $("luna-inapoi").onclick = () => { luna.setMonth(luna.getMonth() - 1); arataCalendar(); };
+    $("luna-inainte").onclick = () => { luna.setMonth(luna.getMonth() + 1); arataCalendar(); };
+
+    // ===== Recorduri și grafic =====
+    function arataExercitii() {
+      const nume = [...new Set(serii.map(s => s.exercitiu))].sort();
+      const ales = $("alege-exercitiu").value;
+      $("alege-exercitiu").innerHTML = "";
+      $("exercitii").innerHTML = "";
+      for (const n of nume) {
+        const o = element("option", n);
+        o.value = n;
+        $("alege-exercitiu").append(o);
+        $("exercitii").append(o.cloneNode(true));
+      }
+      if (nume.includes(ales)) $("alege-exercitiu").value = ales;
+    }
+
+    function svg(tip, atribute, text) {
+      const e = document.createElementNS("http://www.w3.org/2000/svg", tip);
+      for (const k in atribute) e.setAttribute(k, atribute[k]);
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    function arataProgres() {
+      $("recorduri").innerHTML = "";
+      $("grafic").innerHTML = "";
+      const alese = serii.filter(s => s.exercitiu === $("alege-exercitiu").value);
+      if (!alese.length) return;
+
+      // recordul: cea mai mare greutate, apoi cele mai multe repetări
+      const record = [...alese].sort((a, b) => b.kg - a.kg || b.repetari - a.repetari)[0];
+      const maxRep = Math.max(...alese.map(s => s.repetari));
+      $("recorduri").append(
+        element("p", `Greutate maximă: ${record.kg} kg × ${record.repetari} (${dataRo(record.data)})`),
+        element("p", `Cele mai multe repetări într-o serie: ${maxRep}`)
+      );
+
+      // graficul: cel mai bun rezultat din fiecare zi
+      const cuGreutate = alese.some(s => s.kg > 0);
+      const zile = [...new Set(alese.map(s => s.data))].sort();
+      const valori = zile.map(z => Math.max(...alese.filter(s => s.data === z).map(s => cuGreutate ? s.kg : s.repetari)));
+      const max = Math.max(...valori), min = Math.min(...valori);
+      const x = i => zile.length === 1 ? 160 : 30 + i * 260 / (zile.length - 1);
+      const y = v => max === min ? 75 : 120 - (v - min) * 90 / (max - min);
+
+      const desen = svg("svg", { viewBox: "0 0 320 150" });
+      desen.append(svg("polyline", { points: valori.map((v, i) => `${x(i)},${y(v)}`).join(" "), fill: "none", stroke: "#2f7cf6", "stroke-width": 3 }));
+      valori.forEach((v, i) => {
+        desen.append(svg("circle", { cx: x(i), cy: y(v), r: 4, fill: "#2f7cf6" }));
+        // scriem doar primul și ultimul, ca să nu se suprapună
+        if (i === 0 || i === valori.length - 1) {
+          desen.append(svg("text", { x: x(i), y: y(v) - 10, fill: "#eee", "font-size": 12, "text-anchor": "middle" }, `${v} ${cuGreutate ? "kg" : "rep"}`));
+          desen.append(svg("text", { x: x(i), y: 145, fill: "#999", "font-size": 11, "text-anchor": "middle" }, dataRo(zile[i]).slice(0, 5)));
+        }
+      });
+      $("grafic").append(desen);
+    }
+    $("alege-exercitiu").addEventListener("change", arataProgres);
+
+    // ===== Exerciții presetate, pe grupe musculare =====
+    const EXERCITII = {
+      "Piept": "Împins cu bara la orizontală|Împins cu bara înclinat|Împins cu bara declinat|Împins cu gantere la orizontală|Împins cu gantere înclinat|Împins la aparat|Împins la Smith|Fluturări cu gantere|Fluturări la cabluri|Pec deck (fluturări la aparat)|Pullover cu ganteră|Flotări|Flotări la paralele (piept)",
+      "Spate": "Îndreptări|Tracțiuni|Tracțiuni la aparat asistat|Tracțiuni la helcometru (lat pulldown)|Ramat cu bara|Ramat cu gantera|Ramat la cablu din șezut|Ramat la bara T|Ramat la aparat|Pullover la cablu|Extensii lombare|Good morning",
+      "Picioare": "Genuflexiuni cu bara|Genuflexiuni frontale|Genuflexiuni la Smith|Genuflexiuni goblet|Hack squat|Presă de picioare|Fandări|Genuflexiuni bulgărești|Urcări pe bancă (step-up)|Extensii la aparat|Flexii femurale culcat|Flexii femurale din șezut|Îndreptări românești|Aductori la aparat|Ridicări pe vârfuri în picioare|Ridicări pe vârfuri din șezut",
+      "Fesieri": "Hip thrust|Pod fesier|Abductori la aparat|Extensii de șold la cablu (kickback)|Cable pull-through|Îndreptări sumo",
+      "Umeri": "Presă militară cu bara|Împins cu gantere deasupra capului|Presă Arnold|Presă de umeri la aparat|Ridicări laterale cu gantere|Ridicări laterale la cablu|Ridicări frontale|Fluturări inverse (deltoid posterior)|Face pull|Ramat vertical|Ridicări din umeri (trapez)",
+      "Biceps": "Flexii cu bara|Flexii cu bara Z|Flexii cu gantere|Flexii ciocan|Flexii înclinate cu gantere|Flexii concentrate|Flexii la banca Scott|Flexii la cablu",
+      "Triceps": "Extensii la helcometru cu bara|Extensii la helcometru cu frânghie|Extensii deasupra capului|Skull crusher|Împins cu priză îngustă|Flotări la paralele (triceps)|Kickback cu gantera|Flotări pe bancă",
+      "Antebrațe": "Flexii din încheietură|Extensii din încheietură|Flexii cu priză inversă|Farmer's walk|Atârnare la bară",
+      "Abdomen": "Crunch|Crunch la cablu|Crunch la aparat|Ridicări de picioare la bară|Ridicări de picioare culcat|Plank (secunde la repetări)|Plank lateral (secunde la repetări)|Russian twist|Roata abdominală|Pallof press",
+      "Cardio și tot corpul": "Bandă de alergare (minute la repetări)|Bicicletă (minute la repetări)|Eliptică (minute la repetări)|Aparat de vâslit (minute la repetări)|Scări (minute la repetări)|Coardă (minute la repetări)|Kettlebell swing|Burpees|Thruster"
+    };
+
+    const grupaLui = (nume) =>
+      Object.keys(EXERCITII).find(g => EXERCITII[g].split("|").includes(nume)) || "Altele";
+
+    function optiune(text, valoare) {
+      const o = element("option", text);
+      o.value = valoare;
+      return o;
+    }
+
+    function arataPresetate() {
+      $("presetat").innerHTML = "";
+      $("presetat").append(optiune("Alege exercițiul...", ""));
+      for (const n of EXERCITII[$("grupa").value].split("|")) $("presetat").append(optiune(n, n));
+    }
+
+    for (const g in EXERCITII) $("grupa").append(optiune(g, g));
+    arataPresetate();
+    $("grupa").addEventListener("change", arataPresetate);
+    $("presetat").addEventListener("change", () => {
+      if (!$("presetat").value) return;
+      $("exercitiu").value = $("presetat").value;
+      arataDataTrecuta();
+    });
+
+    // ===== Jurnal: rezumatul zilei, statistici, greutate corporală =====
+    let greutati = JSON.parse(localStorage.getItem("greutate-sala") || "{}");
+
+    function arataRezumat() {
+      const zi = $("data").value;
+      const dinZi = serii.filter(s => s.data === zi);
+      $("titlu-zi").textContent = dataRo(zi);
+      const zona = $("rezumat");
+      zona.innerHTML = "";
+
+      if (!dinZi.length) {
+        zona.append(element("p", "Nicio serie în ziua aceasta."));
+      } else {
+        const grupe = [...new Set(dinZi.map(s => grupaLui(s.exercitiu)))];
+        const volum = dinZi.reduce((t, s) => t + s.kg * s.repetari, 0);
+        zona.append(element("p", `Grupe: ${grupe.join(", ")}`), element("p", `${dinZi.length} serii, volum total ${Math.round(volum)} kg`));
+        for (const nume of new Set(dinZi.map(s => s.exercitiu))) {
+          const text = dinZi.filter(s => s.exercitiu === nume).map(s => `${s.kg}×${s.repetari}`).join(", ");
+          zona.append(element("p", `${nume}: ${text}`));
+        }
+      }
+
+      const luniiAlese = `${luna.getFullYear()}-${String(luna.getMonth() + 1).padStart(2, "0")}`;
+      const zileLuna = new Set(serii.filter(s => s.data.startsWith(luniiAlese)).map(s => s.data));
+      $("statistici").textContent = `Zile la sală în luna afișată: ${zileLuna.size}`;
+
+      $("greutate-corp").value = greutati[zi] || "";
+      const zile = Object.keys(greutati).sort();
+      $("evolutie").textContent = zile.length > 1
+        ? `De la ${dataRo(zile[0])}: ${greutati[zile[0]]} kg → ${greutati[zile[zile.length - 1]]} kg`
+        : "";
+    }
+
+    $("greutate-corp").addEventListener("change", () => {
+      const v = Number($("greutate-corp").value);
+      if (v > 0) greutati[$("data").value] = v;
+      else delete greutati[$("data").value];
+      localStorage.setItem("greutate-sala", JSON.stringify(greutati));
+      arataRezumat();
+    });
+    $("luna-inapoi").addEventListener("click", arataRezumat);
+    $("luna-inainte").addEventListener("click", arataRezumat);
+
+    function actualizeazaSala() {
+      arataRezumat();
+      arataExercitii();
+      arataProgres();
+      arataCalendar();
+      arataDataTrecuta();
+    }
+    document.addEventListener("istoric-nou", actualizeazaSala);
+    arataSabloane();
+    arataNota();
     afiseaza();
 
     // ===== Jurnalul de mâncare =====
@@ -325,7 +732,7 @@
 
     // ===== Copie de siguranță =====
     camp("exporta").onclick = () => {
-      const fisier = new Blob([JSON.stringify({ serii, mese })], { type: "application/json" });
+      const fisier = new Blob([JSON.stringify({ serii, mese, note, sabloane, greutati })], { type: "application/json" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(fisier);
       link.download = "copie-sala.json";
@@ -341,6 +748,16 @@
         if (confirm("Datele actuale vor fi înlocuite cu cele din copie. Continui?")) {
           serii = copie.serii;
           mese = copie.mese;
+          note = copie.note || {};
+          sabloane = copie.sabloane || [];
+          greutati = copie.greutati || {};
+          localStorage.setItem("greutate-sala", JSON.stringify(greutati));
+          localStorage.setItem("note-sala", JSON.stringify(note));
+          salveazaSabloane();
+          plan = null;
+          arataPlan();
+          arataSabloane();
+          arataNota();
           golesteFormular();
           salveaza();
           salveazaMese();
@@ -354,9 +771,9 @@
     });
 
     // ===== Schimbarea între secțiuni =====
-    for (const nume of ["sala", "mancare"]) {
+    for (const nume of ["sala", "jurnal", "mancare"]) {
       camp("tab-" + nume).onclick = () => {
-        for (const alt of ["sala", "mancare"]) {
+        for (const alt of ["sala", "jurnal", "mancare"]) {
           camp(alt).hidden = alt !== nume;
           camp("tab-" + alt).classList.toggle("activ", alt === nume);
         }
