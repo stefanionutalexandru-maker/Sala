@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-title" content="Sala">
+  <title>Jurnalul meu de sală</title>
+  <style>
+    /* ===== Aspectul paginii ===== */
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #111; color: #eee; }
+    select, input, button { font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid #444; box-sizing: border-box; }
+    select, input { width: 100%; margin: 4px 0 12px; background: #222; color: #eee; }
+    button { background: #2f7cf6; color: white; border: none; width: 100%; }
+    .card { background: #1c1c1c; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    .rand { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+    .sterge { width: auto; background: #444; padding: 4px 10px; margin-left: 6px; }
+    nav { display: flex; gap: 8px; margin-bottom: 16px; }
+    nav button { background: #333; }
+    nav button.activ { background: #2f7cf6; }
+  </style>
+</head>
+<body>
+  <!-- ===== Ce se vede pe pagină ===== -->
+  <h1>Jurnalul meu de sală <small>beta</small></h1>
+
+  <nav>
+    <button type="button" id="tab-sala" class="activ">Sală</button>
+    <button type="button" id="tab-mancare">Mâncare</button>
+  </nav>
+
+  <section id="sala">
+  <form id="formular">
+    <label>Data <input type="date" id="data" required></label>
+    <label>Exercițiu <input type="text" id="exercitiu" placeholder="ex: Împins la piept" required></label>
+    <label>Greutate (kg) <input type="number" id="kg" min="0" step="0.5" required></label>
+    <label>Repetări <input type="number" id="repetari" min="1" step="1" required></label>
+    <button type="submit">Adaugă seria</button>
+  </form>
+
+  <div id="istoric"></div>
+  </section>
+
+  <section id="mancare" hidden>
+    <label>Ziua <input type="date" id="zi-mancare"></label>
+    <div class="card" id="total"></div>
+
+    <form id="formular-mancare" class="card">
+      <label>Masa
+        <select id="masa">
+          <option>Mic dejun</option><option>Prânz</option><option>Cină</option><option>Gustare</option>
+        </select>
+      </label>
+      <label>Poză cu codul de bare <input type="file" id="poza" accept="image/*"></label>
+      <label>Sau scrie cifrele de sub codul de bare <input type="text" id="cod" inputmode="numeric"></label>
+      <button type="button" id="cauta">Caută produsul</button>
+      <p id="mesaj"></p>
+      <label>Ce ai mâncat <input type="text" id="aliment" list="salvate" autocomplete="off" required><datalist id="salvate"></datalist></label>
+      <label>Cantitate (g) <input type="number" id="grame" min="1" step="any" required></label>
+      <label>Kcal la 100 g <input type="number" id="kcal100" min="0" step="any" required></label>
+      <label>Proteine la 100 g <input type="number" id="prot100" min="0" step="any" value="0"></label>
+      <button type="submit" id="buton-mancare">Adaugă</button>
+    </form>
+
+    <div id="lista-mancare"></div>
+  </section>
+
+  <div class="card">
+    <h3>Copie de siguranță</h3>
+    <button type="button" id="exporta">Descarcă datele</button>
+    <label>Restaurează dintr-o copie <input type="file" id="importa" accept=".json,application/json"></label>
+  </div>
+
+  <!-- Bibliotecă gata făcută care citește coduri de bare -->
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.2.1/umd/zxing-browser.min.js"></script>
+  <script>
+    // ===== Cum funcționează =====
+    const CHEIE = "serii-sala";
+
+    // 1. Citim seriile salvate (dacă nu există, pornim cu o listă goală)
+    let serii = JSON.parse(localStorage.getItem(CHEIE) || "[]");
+
+    // Punem data de azi în formular
+    const azi = new Date();
+    azi.setMinutes(azi.getMinutes() - azi.getTimezoneOffset());
+    document.getElementById("data").value = azi.toISOString().slice(0, 10);
+
+    // 2. Salvăm lista în browser
+    function salveaza() {
+      localStorage.setItem(CHEIE, JSON.stringify(serii));
+    }
+
+    // Creează un element nou cu un text în el
+    function element(tip, text) {
+      const e = document.createElement(tip);
+      e.textContent = text;
+      return e;
+    }
+
+    // 3. Desenăm istoricul, grupat pe zile și exerciții
+    function afiseaza() {
+      const istoric = document.getElementById("istoric");
+      istoric.innerHTML = "";
+
+      const zile = [...new Set(serii.map(s => s.data))].sort().reverse();
+
+      for (const zi of zile) {
+        const card = element("div", "");
+        card.className = "card";
+        card.append(element("h2", zi.split("-").reverse().join(".")));
+
+        const dinZi = serii.filter(s => s.data === zi);
+        const exercitii = [...new Set(dinZi.map(s => s.exercitiu))];
+
+        for (const nume of exercitii) {
+          card.append(element("h3", nume));
+
+          dinZi.filter(s => s.exercitiu === nume).forEach((serie, i) => {
+            const rand = element("div", "");
+            rand.className = "rand";
+
+            const buton = element("button", "Șterge");
+            buton.className = "sterge";
+            buton.onclick = () => {
+              serii = serii.filter(s => s !== serie);
+              salveaza();
+              afiseaza();
+            };
+
+            rand.append(element("span", `Seria ${i + 1}: ${serie.kg} kg × ${serie.repetari}`), buton);
+            card.append(rand);
+          });
+        }
+        istoric.append(card);
+      }
+    }
+
+    // 4. Când apeși „Adaugă seria”
+    document.getElementById("formular").addEventListener("submit", (eveniment) => {
+      eveniment.preventDefault(); // nu reîncărcăm pagina
+
+      const exercitiu = document.getElementById("exercitiu").value.trim();
+      if (!exercitiu) return;
+
+      serii.push({
+        data: document.getElementById("data").value,
+        exercitiu: exercitiu,
+        kg: Number(document.getElementById("kg").value),
+        repetari: Number(document.getElementById("repetari").value)
+      });
+
+      salveaza();
+      afiseaza();
+    });
+
+    afiseaza();
+
+    // ===== Jurnalul de mâncare =====
+    const CHEIE_MANCARE = "mancare";
+    let mese = JSON.parse(localStorage.getItem(CHEIE_MANCARE) || "[]");
+    let inModificare = null; // alimentul pe care îl modificăm acum
+
+    const camp = (id) => document.getElementById(id);
+    camp("zi-mancare").value = camp("data").value;
+
+    function salveazaMese() {
+      localStorage.setItem(CHEIE_MANCARE, JSON.stringify(mese));
+    }
+
+    function golesteFormular() {
+      inModificare = null;
+      camp("formular-mancare").reset();
+      camp("mesaj").textContent = "";
+      camp("buton-mancare").textContent = "Adaugă";
+    }
+
+    function afiseazaMese() {
+      const dinZi = mese.filter(m => m.zi === camp("zi-mancare").value);
+      const lista = camp("lista-mancare");
+      lista.innerHTML = "";
+
+      let kcal = 0, proteine = 0;
+
+      for (const masa of ["Mic dejun", "Prânz", "Cină", "Gustare"]) {
+        const alimente = dinZi.filter(m => m.masa === masa);
+        if (alimente.length === 0) continue;
+
+        const card = element("div", "");
+        card.className = "card";
+        card.append(element("h3", masa));
+
+        for (const a of alimente) {
+          // valorile de pe etichetă sunt la 100 g
+          const k = a.grame * a.kcal100 / 100;
+          const pr = a.grame * a.prot100 / 100;
+          kcal += k;
+          proteine += pr;
+
+          const rand = element("div", "");
+          rand.className = "rand";
+
+          const modifica = element("button", "Modifică");
+          modifica.className = "sterge";
+          modifica.onclick = () => {
+            inModificare = a;
+            for (const id of ["masa", "aliment", "grame", "kcal100", "prot100"]) camp(id).value = a[id];
+            camp("buton-mancare").textContent = "Salvează modificarea";
+            camp("formular-mancare").scrollIntoView();
+          };
+
+          const sterge = element("button", "Șterge");
+          sterge.className = "sterge";
+          sterge.onclick = () => {
+            mese = mese.filter(m => m !== a);
+            if (inModificare === a) golesteFormular();
+            salveazaMese();
+            afiseazaMese();
+          };
+
+          const butoane = element("div", "");
+          butoane.style.whiteSpace = "nowrap";
+          butoane.append(modifica, sterge);
+
+          rand.append(element("span", `${a.aliment}, ${a.grame} g: ${Math.round(k)} kcal`), butoane);
+          card.append(rand);
+        }
+        lista.append(card);
+      }
+
+      // alimentele folosite până acum apar ca sugestii
+      camp("salvate").innerHTML = "";
+      for (const nume of new Set(mese.map(m => m.aliment))) {
+        const optiune = document.createElement("option");
+        optiune.value = nume;
+        camp("salvate").append(optiune);
+      }
+
+      camp("total").textContent = `Total: ${Math.round(kcal)} kcal, ${Math.round(proteine)} g proteine`;
+    }
+
+    camp("formular-mancare").addEventListener("submit", (eveniment) => {
+      eveniment.preventDefault();
+
+      const nou = {
+        zi: camp("zi-mancare").value,
+        masa: camp("masa").value,
+        aliment: camp("aliment").value.trim(),
+        grame: Number(camp("grame").value),
+        kcal100: Number(camp("kcal100").value),
+        prot100: Number(camp("prot100").value)
+      };
+      if (!nou.aliment || !nou.zi) return;
+
+      if (inModificare) Object.assign(inModificare, nou);
+      else mese.push(nou);
+
+      salveazaMese();
+      golesteFormular();
+      afiseazaMese();
+    });
+
+    camp("zi-mancare").addEventListener("change", () => {
+      golesteFormular();
+      afiseazaMese();
+    });
+
+    // ===== Produs după codul de bare =====
+    async function cautaProdus(cod) {
+      const mesaj = camp("mesaj");
+      // ștergem valorile de la produsul anterior
+      for (const id of ["aliment", "grame", "kcal100"]) camp(id).value = "";
+      camp("prot100").value = 0;
+      mesaj.textContent = "Caut produsul...";
+      try {
+        const raspuns = await fetch(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,brands,product_quantity,nutriments`);
+        const date = await raspuns.json();
+        const produs = date.product;
+        if (!produs) {
+          mesaj.textContent = "Produsul nu e în baza de date. Completează manual de pe etichetă.";
+          return;
+        }
+        const valori = produs.nutriments || {};
+        camp("aliment").value = [produs.product_name, produs.brands].filter(Boolean).join(", ");
+        camp("grame").value = produs.product_quantity || "";
+        camp("kcal100").value = valori["energy-kcal_100g"] ?? "";
+        camp("prot100").value = valori["proteins_100g"] ?? 0;
+        mesaj.textContent = "Verifică valorile cu eticheta și schimbă gramele cu cât ai mâncat.";
+      } catch (eroare) {
+        mesaj.textContent = "Nu am putut căuta. Verifică internetul și încearcă din nou.";
+      }
+    }
+
+    camp("cauta").onclick = () => {
+      const cod = camp("cod").value.replace(/\D/g, "");
+      if (cod) cautaProdus(cod);
+    };
+
+    camp("poza").addEventListener("change", async () => {
+      const fisier = camp("poza").files[0];
+      if (!fisier) return;
+      camp("mesaj").textContent = "Citesc codul de bare...";
+      try {
+        // micșorăm poza, ca să fie citită mai ușor
+        const imagine = await createImageBitmap(fisier);
+        const scara = Math.min(1, 1600 / Math.max(imagine.width, imagine.height));
+        const panza = document.createElement("canvas");
+        panza.width = imagine.width * scara;
+        panza.height = imagine.height * scara;
+        panza.getContext("2d").drawImage(imagine, 0, 0, panza.width, panza.height);
+
+        const rezultat = new ZXingBrowser.BrowserMultiFormatReader().decodeFromCanvas(panza);
+        camp("cod").value = rezultat.getText();
+        await cautaProdus(rezultat.getText());
+      } catch (eroare) {
+        camp("mesaj").textContent = "Nu am putut citi codul. Fă o poză mai apropiată și clară sau scrie cifrele.";
+      }
+      camp("poza").value = "";
+    });
+
+    // Când alegi un aliment deja folosit, completăm valorile lui
+    camp("aliment").addEventListener("input", () => {
+      const vechi = [...mese].reverse().find(m => m.aliment === camp("aliment").value);
+      if (!vechi) return;
+      for (const id of ["grame", "kcal100", "prot100"]) camp(id).value = vechi[id];
+    });
+
+    // ===== Copie de siguranță =====
+    camp("exporta").onclick = () => {
+      const fisier = new Blob([JSON.stringify({ serii, mese })], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(fisier);
+      link.download = "copie-sala.json";
+      link.click();
+    };
+
+    camp("importa").addEventListener("change", async () => {
+      const fisier = camp("importa").files[0];
+      if (!fisier) return;
+      try {
+        const copie = JSON.parse(await fisier.text());
+        if (!Array.isArray(copie.serii) || !Array.isArray(copie.mese)) throw new Error();
+        if (confirm("Datele actuale vor fi înlocuite cu cele din copie. Continui?")) {
+          serii = copie.serii;
+          mese = copie.mese;
+          golesteFormular();
+          salveaza();
+          salveazaMese();
+          afiseaza();
+          afiseazaMese();
+        }
+      } catch (eroare) {
+        alert("Fișierul nu este o copie validă.");
+      }
+      camp("importa").value = "";
+    });
+
+    // ===== Schimbarea între secțiuni =====
+    for (const nume of ["sala", "mancare"]) {
+      camp("tab-" + nume).onclick = () => {
+        for (const alt of ["sala", "mancare"]) {
+          camp(alt).hidden = alt !== nume;
+          camp("tab-" + alt).classList.toggle("activ", alt === nume);
+        }
+      };
+    }
+
+    afiseazaMese();
+  </script>
+</body>
+</html>
